@@ -59,17 +59,37 @@ cleanup() {
 trap cleanup EXIT
 
 SFU_ID="${SFU_ID:?SFU_ID not set in .env}"
-DEFAULT_HOST="fas-rla-02.fas.sfu.ca"
 
-# Use default host if no args
+# Show host selection if no args
 if [[ $# -eq 0 ]]; then
-    set -- "$DEFAULT_HOST"
+    HOSTS_FILE="$SCRIPT_DIR/hosts"
+    if [[ ! -f "$HOSTS_FILE" ]]; then
+        echo "No host specified and $HOSTS_FILE not found." >&2
+        exit 1
+    fi
+    mapfile -t hosts < <(grep -v '^\s*#' "$HOSTS_FILE" | grep -v '^\s*$')
+    if [[ ${#hosts[@]} -eq 0 ]]; then
+        echo "No hosts in $HOSTS_FILE." >&2
+        exit 1
+    fi
+    echo "SFU machines:"
+    for i in "${!hosts[@]}"; do
+        printf "  %2d) %s\n" $((i+1)) "${hosts[$i]}"
+    done
+    read -p "Choose [1-${#hosts[@]}]: " choice
+    if [[ "$choice" =~ ^[0-9]+$ ]] && (( choice >= 1 && choice <= ${#hosts[@]} )); then
+        set -- "${hosts[$((choice-1))]}"
+    else
+        echo "Invalid choice." >&2
+        exit 1
+    fi
 fi
 
-# Prepend SFU_ID@ if no @ in first non-flag arg
+# Add domain if missing, prepend SFU_ID@ if no @
 args=()
 for arg in "$@"; do
     if [[ "$arg" != -* ]] && [[ "$arg" != *@* ]]; then
+        [[ "$arg" != *.* ]] && arg="$arg.fas.sfu.ca"
         args+=("$SFU_ID@$arg")
     else
         args+=("$arg")
